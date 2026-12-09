@@ -1,0 +1,46 @@
+name: tag
+
+on:
+  push:
+    branches: [master]
+
+permissions:
+  contents: write
+
+# Two runs must not both read the same last tag; a run cancelled while
+# pending is covered by the next one, which tags every untagged merge.
+concurrency:
+  group: tag
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Tag the merge with the next patch version
+        run: |
+          set -euo pipefail
+          version_re='^[0-9]{1,3}\.[0-9]+\.[0-9]+$'
+          # The 2024.07.23-style tags are dates, not versions: a three-digit
+          # major at most keeps them out of the ordering.
+          # Only tags in master's own history count: a higher one on another
+          # branch must not set master's next number.
+          last=$(git tag --merged "${GITHUB_SHA}" | grep -E "$version_re" | sort -V | tail -1 || true)
+          IFS=. read -r major minor patch <<< "${last:-0.0.0}"
+          tags=()
+          for c in $(git rev-list --first-parent --reverse "${last:+${last}..}${GITHUB_SHA}"); do
+            # Commits from before this workflow never triggered it: without this
+            # check the first run would tag all history since the last tag.
+            git cat-file -e "$c:.github/workflows/tag.yml" 2>/dev/null || continue
+            grep -qE "$version_re" <<< "$(git tag --points-at "$c")" && continue
+            tag="${major}.${minor}.$((++patch))"
+            git tag "$tag" "$c"
+            tags+=("refs/tags/$tag")
+            echo "tagged ${c:0:7} as $tag"
+          done
+          if [ ${#tags[@]} -eq 0 ]; then echo "nothing to tag after ${last:-nothing}"; exit 0; fi
+          git push origin "${tags[@]}"
