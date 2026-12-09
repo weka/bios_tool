@@ -72,7 +72,7 @@ You should set all the servers you want to work with here.   Note they may have 
 See the section on `--bmc-ips` to configure the hosts on the command line instead of in configuration files.
 
 ### bios_settings.yml (and others)
-The `bios_settings.yml` defines general BIOS settings that you want set on the servers that are defined in the host configuration file.   There are other settings files provided: `Dell-Genoa-bios.yml` for Dell servers equipped with Genoa generation AMD processors, and `WEKApod.yml`, specifically for WEKApod servers (which come pre-set anyway, but if you want to make the same settings to similar servers, these are the settings).
+The `bios_settings.yml` defines general BIOS settings that you want set on the servers that are defined in the host configuration file.   There is one other settings file provided: `Dell-Genoa-bios.yml`, for Dell servers equipped with Genoa generation AMD processors. WEKApod settings are in `bios_settings.yml`, under `WEKA`.
 
 The format of the bios settings file is standard YAML, as such:
 ```angular2html

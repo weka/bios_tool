@@ -9,7 +9,7 @@ cd "$( dirname "$0" )"
 
 TOOL=bios_tool
 TARGET=tarball/${TOOL}
-FILES="bios_settings.yml WEKApod.yml Dell-Genoa-bios.yml defaults-db.yml host_config.csv README.md"
+FILES="bios_settings.yml Dell-Genoa-bios.yml defaults-db.yml host_config.csv README.md"
 
 pyinstaller --onefile "${TOOL}.py"
 
