@@ -255,3 +255,5 @@ The tests run bios_tool against a fake Redfish BMC, with no hardware:
 pip install -r requirements.txt -r requirements-dev.txt
 python -m pytest tests
 ```
+
+Every merge to `master` is tagged with the next patch version (`1.0.3`, `1.0.4`, …) by `.github/workflows/tag.yml`, so a tool that takes bios_tool or its settings files can pin one. To move to a new minor or major version, push that tag by hand (for example `1.1.0`); later merges count on from it. The date tags (`2024.07.23`, `2024.08.15`) are not versions and are ignored.
