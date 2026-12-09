@@ -121,7 +121,7 @@ and one left out of the test is never loaded, so a broken one ships.
 
 Currently paired: `FILES` in `pyinstall.sh` and the `parametrize` list of
 `test_the_shipped_settings_files_load` in `tests/test_config_files.py`, both
-holding `bios_settings.yml`, `WEKApod.yml` and `Dell-Genoa-bios.yml`. Deliberate
+holding `bios_settings.yml` and `Dell-Genoa-bios.yml`. Deliberate
 exceptions: `defaults-db.yml` ships and is loaded by its own test, and
 `host_config.csv` ships as an example and is not a settings file.
 
