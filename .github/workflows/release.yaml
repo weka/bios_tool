@@ -1,0 +1,100 @@
+name: Release
+
+on:
+  push:
+    branches: [master]
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      # semantic-release refuses a detached HEAD, and checking out the branch by name would
+      # make a rerun build whatever the branch points to now, not the commit that triggered it.
+      - run: git checkout -B "$GITHUB_REF_NAME" "$GITHUB_SHA"
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+      - run: pip install python-semantic-release==10.7.0 build
+      # Only feat, fix and perf (and breaking changes) release. A commit that is already
+      # tagged is a rerun whose upload failed: rebuild and upload instead of skipping it.
+      - id: plan
+        run: |
+          tag="$(git tag --points-at HEAD --list 'v[0-9]*.[0-9]*.[0-9]*' | head -n1)"
+          if [ -n "$tag" ]; then
+            previous="$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' HEAD^ 2>/dev/null || true)"
+            echo "version=${tag#v}" >>"$GITHUB_OUTPUT"
+            echo "previous_version=${previous#v}" >>"$GITHUB_OUTPUT"
+            echo "tagged=true" >>"$GITHUB_OUTPUT"
+            # Rerunning an older release must not take Latest back or downgrade wekatools.
+            newest="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n1)"
+            [ "$tag" = "$newest" ] || echo "stale=true" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # A rerun of a commit that failed before tagging, after a later commit released:
+          # that release already covers this one, and releasing now would go out as Latest.
+          newest="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n1)"
+          if [ -n "$newest" ] && ! git merge-base --is-ancestor "$newest" HEAD; then
+            echo "$newest, released from a later commit, already covers this one"
+            exit 0
+          fi
+          last="$(semantic-release version --print-last-released)"
+          next="$(semantic-release version --print)"
+          echo "previous_version=$last" >>"$GITHUB_OUTPUT"
+          if [ "$next" != "$last" ]; then
+            echo "version=$next" >>"$GITHUB_OUTPUT"
+          fi
+      # Built before the tag exists, so a failed build leaves nothing half-released.
+      - if: steps.plan.outputs.version
+        env:
+          SETUPTOOLS_SCM_PRETEND_VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          # No sdist: it would hold every tracked file, host_config.yml and its password included.
+          python -m build --wheel
+      # Tags and creates the GitHub release only: nothing is committed back, so the
+      # branch rules need no bypass.
+      - if: steps.plan.outputs.version && !steps.plan.outputs.tagged
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          semantic-release version --no-commit --no-changelog --skip-build
+      - if: steps.plan.outputs.version
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="v${{ steps.plan.outputs.version }}"
+          # A rerun after the tag was pushed but the release was never created.
+          latest=true
+          [ -z "${{ steps.plan.outputs.stale }}" ] || latest=false
+          gh release view "$tag" >/dev/null 2>&1 ||
+            gh release create "$tag" --verify-tag --generate-notes --latest="$latest"
+          gh release upload "$tag" dist/* --clobber
+      # Tells weka/wekatools to pin this release; it opens a deps PR that releases wekatools.
+      - if: steps.plan.outputs.version && !steps.plan.outputs.stale && vars.WEKATOOLS_APP_ID != ''
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.WEKATOOLS_APP_ID }}
+          private-key: ${{ secrets.WEKATOOLS_APP_PRIVATE_KEY }}
+          owner: weka
+          repositories: wekatools
+      - if: steps.app-token.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          gh api repos/weka/wekatools/dispatches \
+            -f event_type=lib-released \
+            -f "client_payload[repo]=${{ github.repository }}" \
+            -f "client_payload[version]=${{ steps.plan.outputs.version }}" \
+            -f "client_payload[previous_version]=${{ steps.plan.outputs.previous_version }}"

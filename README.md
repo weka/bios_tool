@@ -40,6 +40,18 @@ options:
   -v, --verbose         enable verbose mode
 ```
 
+## Install
+
+The installed package needs Python 3.15 or later:
+
+```bash
+pip install https://github.com/weka/bios_tool/releases/download/v<version>/bios_tool-<version>-py3-none-any.whl
+```
+
+It is also the `bios` command of [wekatools](https://github.com/weka/wekatools/releases/latest). Installed either way, a
+bare `-b` or `--defaults-database` file name that is not in the current folder is read from the copy shipped with
+bios_tool, and the log says so. `--save-defaults` still writes to the current folder.
+
 ## Getting Started
 There are 3 configuration files for bios_tool: a host configuration file (`host_config.csv`), a BIOS settings file (`bios_settings.yml`), and a defaults database (`defaults-db.yml`). They are looked for in the current folder.
 You can either use these default names or override them with `-c`/`--hostconfigfile`, `-b`/`--bios` and `--defaults-database`, or list the BMCs with `--bmc-ips` instead of a host file (see Command-line Host Specification below).
@@ -256,4 +268,6 @@ pip install -r requirements.txt -r requirements-dev.txt
 python -m pytest tests
 ```
 
-Every merge to `master` is tagged with the next patch version (`1.0.3`, `1.0.4`, …) by `.github/workflows/tag.yml`, so a tool that takes bios_tool or its settings files can pin one. To move to a new minor or major version, push that tag by hand (for example `1.1.0`); later merges count on from it. The date tags (`2024.07.23`, `2024.08.15`) are not versions and are ignored.
+Merging to `master` releases from the commit messages: `fix:`/`perf:` bump the patch version, `feat:` the minor, a `!` or
+`BREAKING CHANGE:` the major, and other types don't release. A tool that takes bios_tool or its settings files can pin a
+`v*` tag; the older `1.0.x` tags stay. The date tags (`2024.07.23`, `2024.08.15`) are not versions.
