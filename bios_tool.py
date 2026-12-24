@@ -1,3 +1,5 @@
+from __future__ import annotations  # python bios_tool.py still runs on 3.9, which cannot evaluate "str | None"
+
 import argparse
 import csv
 import difflib
@@ -12,8 +14,12 @@ import yaml
 from redfish.rest.v1 import RetriesExhaustedError
 
 from wekapyutils.wekalogging import configure_logging, register_module
-from RedFishBMC import RedFishBMC, same
-from BMCsetup import bmc_setup, get_ipmi_ip
+if __package__:
+    from .RedFishBMC import RedFishBMC, same
+    from .BMCsetup import bmc_setup, get_ipmi_ip
+else:  # run as a script, as pyinstall.sh's binary and the tests do
+    from RedFishBMC import RedFishBMC, same
+    from BMCsetup import bmc_setup, get_ipmi_ip
 from tabulate import tabulate
 
 # get root logger
@@ -91,6 +97,26 @@ def load_yaml(path):
     if not isinstance(data, dict):
         raise ConfigError(f"{path} should hold a YAML mapping")
     return data
+
+
+DATA_DIR = os.path.dirname(os.path.abspath(__file__))
+
+
+def _find_data_file(path: str) -> str:
+    """path, or, installed as a package, the shipped file of that name if path is a bare file name that does not
+    exist. To read from only: what is written always goes to the path the user gave."""
+    # run as a script or the pyinstall.sh binary, a missing file stays the error it always was
+    if not __package__:
+        return path
+    # a path with a folder names one file: if it is mistyped, --fix must not apply the shipped settings instead
+    # lexists: a broken symlink is the user's own file, to fail on rather than replace
+    if os.path.lexists(path) or os.path.dirname(path):
+        return path
+    shipped = os.path.join(DATA_DIR, path)
+    if not os.path.isfile(shipped):
+        return path
+    log.info(f"There is no {path} in the current folder: using the one shipped with bios_tool, {shipped}")
+    return shipped
 
 
 def load_bios_settings(path):
@@ -173,7 +199,7 @@ def save_bmc_db(redfish_list, defaults_database, force=False):
     bmc_db = None
     changes_made = False
     try:
-        bmc_db = load_yaml(defaults_database)
+        bmc_db = load_yaml(_find_data_file(defaults_database))
     except FileNotFoundError: # it's ok if it doesn't exist - we'll create it
         log.info(f"Bios database {defaults_database} does not exist, creating")
         pass
@@ -210,7 +236,7 @@ def diff_defaults(defaults_database, redfish_list):
     shown_by = dict()
     skipped = False
     try:
-        bmc_db = load_yaml(defaults_database)
+        bmc_db = load_yaml(_find_data_file(defaults_database))
     except FileNotFoundError:
         log.error(f"There is no defaults database {defaults_database}: record one with --save-defaults")
         return False
@@ -533,7 +559,7 @@ def confirm(question, assume_yes):
     return assume_yes or input(f"{question} [y/N] ").strip().lower() in ("y", "yes")
 
 
-def main():
+def main(argv: list[str] | None = None) -> int | None:
     # parse arguments
     progname = sys.argv[0]
     parser = argparse.ArgumentParser(description="View/Change BIOS Settings on servers")
@@ -578,7 +604,7 @@ def main():
                              "certificates are not checked, as most BMCs' are self-signed")
     parser.add_argument("-v", "--verbose", dest='verbosity', action='store_true', help="enable verbose mode")
 
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     if args.version:
         print(f"{progname} version 2026.01.06")
@@ -645,7 +671,7 @@ def main():
     all_bios_settings = None
     if not (args.dump or args.diff or args.diff_defaults or args.reset_bios or args.save):
         try:
-            all_bios_settings = load_bios_settings(args.bios)
+            all_bios_settings = load_bios_settings(_find_data_file(args.bios))
         except (OSError, ConfigError) as exc:
             log.error(f"Unable to read the BIOS settings file: {exc}")
             sys.exit(1)
